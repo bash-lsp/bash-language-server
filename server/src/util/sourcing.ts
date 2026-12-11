@@ -20,6 +20,10 @@ const SOURCING_COMMANDS = ['source', '.']
 const BATS_SOURCING_COMMANDS = ['load']
 const BATS_SOURCED_EXTENSION = '.bash'
 
+// ShellCheck replaces a leading SCRIPTDIR in source and source-path directives
+// with the directory of the script being checked.
+const SHELLCHECK_SCRIPT_DIRECTORY = 'SCRIPTDIR'
+
 export type SourceCommand = {
   range: LSP.Range
   uri: string | null // resolved URIs
@@ -48,7 +52,11 @@ export function getSourceCommands({
   const isBatsFile = fileUri.endsWith('.bats')
 
   TreeSitterUtil.forEach(tree.rootNode, (node) => {
-    const sourcedPathInfo = getSourcedPathInfoFromNode({ node, isBatsFile })
+    const sourcedPathInfo = getSourcedPathInfoFromNode({
+      node,
+      isBatsFile,
+      scriptDirectory: path.dirname(filePath),
+    })
 
     if (sourcedPathInfo) {
       const { sourcedPath, parseError } = sourcedPathInfo
@@ -72,9 +80,11 @@ export function getSourceCommands({
 function getSourcedPathInfoFromNode({
   node,
   isBatsFile,
+  scriptDirectory,
 }: {
   node: SyntaxNode
   isBatsFile: boolean
+  scriptDirectory: string
 }): null | { sourcedPath?: string; parseError?: string } {
   const sourcingCommands = isBatsFile
     ? [...SOURCING_COMMANDS, ...BATS_SOURCING_COMMANDS]
@@ -108,7 +118,10 @@ function getSourcedPathInfoFromNode({
 
       if (previousCommentNode?.text.includes('shellcheck')) {
         const directives = parseShellCheckDirective(previousCommentNode.text)
-        const sourcedPath = directives.find(discriminate('type', 'source'))?.path
+        const sourceDirectivePath = directives.find(discriminate('type', 'source'))?.path
+        const sourcedPath =
+          sourceDirectivePath &&
+          resolveScriptDirectory(sourceDirectivePath, scriptDirectory)
 
         if (sourcedPath === '/dev/null') {
           return null
@@ -130,9 +143,16 @@ function getSourcedPathInfoFromNode({
         }
 
         const rootFolder = directives.find(discriminate('type', 'source-path'))?.path
-        if (rootFolder && rootFolder !== 'SCRIPTDIR' && argumentNode.type === 'word') {
+        if (
+          rootFolder &&
+          rootFolder !== SHELLCHECK_SCRIPT_DIRECTORY &&
+          argumentNode.type === 'word'
+        ) {
           return {
-            sourcedPath: path.join(rootFolder, argumentNode.text),
+            sourcedPath: path.join(
+              resolveScriptDirectory(rootFolder, scriptDirectory),
+              argumentNode.text,
+            ),
           }
         }
       }
@@ -180,6 +200,17 @@ function getSourcedPathInfoFromNode({
   }
 
   return null
+}
+
+function resolveScriptDirectory(directivePath: string, scriptDirectory: string): string {
+  if (directivePath.startsWith(`${SHELLCHECK_SCRIPT_DIRECTORY}/`)) {
+    return path.join(
+      scriptDirectory,
+      directivePath.slice(SHELLCHECK_SCRIPT_DIRECTORY.length + 1),
+    )
+  }
+
+  return directivePath
 }
 
 /**

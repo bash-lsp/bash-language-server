@@ -280,6 +280,37 @@ describe('getSourcedUris', () => {
     ])
   })
 
+  it.each([
+    ['source=SCRIPTDIR/lib/baz.sh', 'source "$X"', '/Users/bash/lib/baz.sh'],
+    ['source=SCRIPTDIR/../lib/baz.sh', 'source "$X"', '/Users/lib/baz.sh'],
+    ['source-path=SCRIPTDIR/lib', 'source baz.sh', '/Users/bash/lib/baz.sh'],
+    ['source-path=SCRIPTDIR/../lib/', 'source baz.sh', '/Users/lib/baz.sh'],
+  ])(
+    'resolves SCRIPTDIR in the ShellCheck %s directive',
+    (directive, command, sourcedPath) => {
+      const existsSync = vi
+        .spyOn(fs, 'existsSync')
+        .mockImplementation((filePath) => filePath === sourcedPath)
+
+      try {
+        const sourceCommands = getSourceCommands({
+          fileUri,
+          rootPath: '/Users/workspace',
+          tree: parser.parse(`# shellcheck ${directive}\n${command}`)!,
+        })
+
+        expect(sourceCommands).toEqual([
+          expect.objectContaining({
+            uri: pathToFileURL(sourcedPath).href,
+            error: null,
+          }),
+        ])
+      } finally {
+        existsSync.mockRestore()
+      }
+    },
+  )
+
   it.each(['source=/dev/null', 'disable=SC1091'])(
     'honors ShellCheck %s before a source command with error handling',
     (directive) => {
