@@ -76,7 +76,7 @@ describe('formatter', () => {
     await expect(async () => {
       await getFormattingResult({ document: FIXTURE_DOCUMENT.PARSE_PROBLEMS })
     }).rejects.toThrow(
-      /Shfmt: exited with status 1: .*\/testing\/fixtures\/parse-problems.sh:10:1: [`"']?>[`"']? must be followed by a word/,
+      /Shfmt: exited with status 1: .*\/testing\/fixtures\/parse-problems.sh:(10:1: [`"']?>[`"']? must be followed by a word|8:4: `\[\[ \]\]` tests are a bash\/mksh\/zsh feature)/,
     )
   })
 
@@ -87,7 +87,7 @@ describe('formatter', () => {
         shfmtConfig: makeShfmtConfig({ languageDialect: 'posix' }),
       })
     }).rejects.toThrow(
-      /Shfmt: exited with status 1: .*\/testing\/fixtures\/shfmt\.sh:25:14: (the [`"']?function[`"']? builtin|a command can only contain words and redirects; encountered \()/,
+      /Shfmt: exited with status 1: .*\/testing\/fixtures\/shfmt\.sh:(25:14: (the [`"']?function[`"']? builtin|a command can only contain words and redirects; encountered \()|21:1: `\[\[ \]\]` tests are a bash\/mksh\/zsh feature; tried parsing as posix)/,
     )
   })
 
@@ -687,7 +687,7 @@ describe('formatter', () => {
     await expect(async () => {
       await getFormattingResult({ document: testDocument })
     }).rejects.toThrow(
-      /Shfmt: exited with status 1: <standard input>:10:1: [`"']?>[`"']? must be followed by a word/,
+      /Shfmt: exited with status 1: <standard input>:(10:1: [`"']?>[`"']? must be followed by a word|8:4: `\[\[ \]\]` tests are a bash\/mksh\/zsh feature)/,
     )
   })
 
