@@ -1386,7 +1386,7 @@ describe('server', () => {
       expect(result1).toEqual({
         contents: {
           kind: 'markdown',
-          value: expect.stringContaining('list directory contents'),
+          value: expect.stringMatching(/list\s+directory\s+contents/i),
         },
       })
 

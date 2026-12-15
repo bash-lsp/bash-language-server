@@ -21,6 +21,9 @@ describe('execShellScript', () => {
   })
 })
 
+// GNU coreutils: "list directory contents"; uutils (Ubuntu 26.04): "List  directory  contents."
+const LS_DESCRIPTION = /list\s+directory\s+contents/i
+
 describe('getDocumentation', () => {
   it('returns null for an unknown builtin', async () => {
     const result = await sh.getShellDocumentation({ word: 'foobar' })
@@ -37,17 +40,17 @@ describe('getDocumentation', () => {
     const result = (await sh.getShellDocumentation({ word: 'ls' })) as string
     const lines = result.split('\n')
     expect(lines[0]).toEqual('NAME')
-    expect(lines[1]).toContain('list directory contents')
+    expect(lines[1]).toMatch(LS_DESCRIPTION)
   })
 
   it('returns the external manual for an absolute command path', async () => {
     const result = await sh.getShellDocumentation({ word: '/bin/ls' })
-    expect(result).toContain('list directory contents')
+    expect(result).toMatch(LS_DESCRIPTION)
   })
 
   it('normalizes absolute paths before checking spaces', async () => {
     const result = await sh.getShellDocumentation({ word: '/opt/My Tools/ls' })
-    expect(result).toContain('list directory contents')
+    expect(result).toMatch(LS_DESCRIPTION)
   })
 
   it.each(['ls;printf injected', 'ls&printf injected', "ls'quoted"])(
