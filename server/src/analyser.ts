@@ -707,14 +707,20 @@ export default class Analyzer {
    *
    * TODO: convert to DocumentSymbol[] which is a hierarchy of symbols found in a given text document.
    */
-  public getDeclarationsForUri({ uri }: { uri: string }): LSP.SymbolInformation[] {
+  public getDeclarationsForUri({
+    uri,
+    includeLocalVariables,
+  }: {
+    uri: string
+    includeLocalVariables?: boolean
+  }): LSP.SymbolInformation[] {
     const tree = this.uriToAnalyzedDocument[uri]?.tree
 
     if (!tree?.rootNode) {
       return []
     }
 
-    return getAllDeclarationsInTree({ uri, tree })
+    return getAllDeclarationsInTree({ uri, tree, includeLocalVariables })
   }
 
   /**

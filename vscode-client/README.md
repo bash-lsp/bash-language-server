@@ -24,6 +24,8 @@ We recommend that you [install shellcheck](https://github.com/koalaman/shellchec
 
 ## Configuration
 
+Set `"bashIde.showLocalVariablesInOutline": false` to hide function-local variables in the Outline view. This setting defaults to `true`.
+
 To get documentation for flags on hover (thanks to explainshell), run a compatible explainshell JSON API server and update your VS Code settings:
 
 ```
