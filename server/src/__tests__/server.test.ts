@@ -1247,6 +1247,60 @@ describe('server', () => {
   })
 
   describe('onDocumentSymbol', () => {
+    it('can hide local variables without changing symbol lookup', async () => {
+      const settings = { backgroundAnalysisMaxFiles: 0, shellcheckPath: '' }
+      const { connection, server } = await initializeServer({
+        initializationOptions: settings,
+      })
+      const uri = 'file:///outline.sh'
+      const source = [
+        'shared=1',
+        'build() {',
+        '  local shared=2',
+        '  local item',
+        '  read item',
+        '  declare -i count=0',
+        '  typeset temp=1',
+        '  declare -g result=2',
+        '  output=3',
+        '  echo "$shared"',
+        '}',
+      ].join('\n')
+      await server.analyzeAndLintDocument(
+        TextDocument.create(uri, 'shellscript', 1, source),
+      )
+
+      const outline = () =>
+        connection.onDocumentSymbol.mock.calls[0][0](
+          { textDocument: { uri } },
+          {} as any,
+          {} as any,
+        )
+      const all = await outline()
+      expect(all).toHaveLength(8)
+
+      const configure = connection.onDidChangeConfiguration.mock.calls[0][0]
+      await configure({
+        settings: { bashIde: { ...settings, showLocalVariablesInOutline: false } },
+      })
+      expect(await outline()).toMatchObject([
+        { name: 'shared', location: { range: { start: { line: 0 } } } },
+        { name: 'build' },
+        { name: 'result' },
+        { name: 'output' },
+      ])
+      const hover = await connection.onHover.mock.calls[0][0](
+        { textDocument: { uri }, position: { line: 9, character: 11 } },
+        {} as any,
+        {} as any,
+      )
+      expect(hover).toMatchObject({
+        contents: { value: expect.stringContaining('defined on line 3') },
+      })
+      await configure({ settings: { bashIde: settings } })
+      expect(await outline()).toEqual(all)
+    })
+
     it('responds to onDocumentSymbol', async () => {
       const { connection } = await initializeServer()
 

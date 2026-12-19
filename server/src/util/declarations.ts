@@ -71,17 +71,20 @@ export function getGlobalDeclarations({
 
 /**
  * Returns all declarations (functions or variables) from a given tree.
- * This includes local variables.
+ * Includes local variables unless the outline requests otherwise.
  */
 export function getAllDeclarationsInTree({
   tree,
   uri,
+  includeLocalVariables = true,
 }: {
   tree: Tree
   uri: string
+  includeLocalVariables?: boolean
 }): LSP.SymbolInformation[] {
   const symbols: LSP.SymbolInformation[] = []
   const variablesByScope = new Map<number, Set<string>>()
+  const isLocal = includeLocalVariables ? undefined : createOutlineLocalFilter()
 
   TreeSitterUtil.forEach(tree.rootNode, (node) => {
     const symbol = getDeclarationSymbolFromNode({ node, uri })
@@ -89,6 +92,7 @@ export function getAllDeclarationsInTree({
       if (symbol.kind === LSP.SymbolKind.Variable) {
         const scope =
           TreeSitterUtil.findParentOfType(node, 'function_definition') || tree.rootNode
+        if (isLocal?.(scope, node, symbol.name)) return
         const variables = variablesByScope.get(scope.id) || new Set<string>()
         if (variables.has(symbol.name)) {
           return
@@ -101,6 +105,42 @@ export function getAllDeclarationsInTree({
   })
 
   return symbols
+}
+
+// Cache scope information for this outline request only.
+function createOutlineLocalFilter() {
+  const localsByFunction = new Map<number, Map<string, number>>()
+  const localCommands = new Map<number, boolean>()
+
+  return (scope: SyntaxNode, node: SyntaxNode, name: string): boolean => {
+    if (scope.type !== 'function_definition') return false
+
+    const command = node.parent
+    if (
+      command?.type === 'declaration_command' &&
+      !['export', 'readonly'].includes(command.firstChild?.text ?? '')
+    ) {
+      // Explicit declarations decide their own scope, including declare -g.
+      if (!localCommands.has(command.id)) {
+        localCommands.set(command.id, getLocalVariableDeclarations(command).length > 0)
+      }
+      return localCommands.get(command.id) === true
+    }
+
+    // Only an unconditional earlier declaration proves a later write is local.
+    let locals = localsByFunction.get(scope.id)
+    if (!locals) {
+      const body = scope.childForFieldName('body')
+      if (!body) return false
+      locals = getUnconditionalLocals(body)
+      localsByFunction.set(scope.id, locals)
+    }
+    const target = node.childForFieldName('name')
+    if (target?.type === 'subscript')
+      name = target.childForFieldName('name')?.text ?? name
+    const availableFrom = locals.get(name)
+    return availableFrom !== undefined && availableFrom <= node.startIndex
+  }
 }
 
 /**

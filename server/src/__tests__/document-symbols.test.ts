@@ -5,7 +5,7 @@ import { TextDocument } from 'vscode-languageserver-textdocument'
 import Analyzer from '../analyser'
 import { initializeParser } from '../parser'
 
-async function symbolsFor(source: string) {
+async function symbolsFor(source: string, includeLocalVariables?: boolean) {
   const uri = 'file:///document-symbols.sh'
   const analyzer = new Analyzer({
     parser: await initializeParser(),
@@ -15,10 +15,32 @@ async function symbolsFor(source: string) {
     uri,
     document: TextDocument.create(uri, 'shellscript', 1, source),
   })
-  return analyzer.getDeclarationsForUri({ uri })
+  return analyzer.getDeclarationsForUri({ uri, includeLocalVariables })
 }
 
 describe('document symbols', () => {
+  it('hides only known locals, including subsequent writes', async () => {
+    const symbols = await symbolsFor(
+      [
+        'build() {',
+        '  before=global; local before=local',
+        '  local -a items; items[0]=one',
+        '  local -A dict; dict[key]=two',
+        '  local a=1 b=2; export a=3; readonly b=4',
+        '  local value=1; declare -g value=2',
+        '  if test "$1"; then local maybe=1; fi; maybe=2',
+        '} > /dev/null',
+      ].join('\n'),
+      false,
+    )
+    expect(symbols.map((symbol) => symbol.name)).toEqual([
+      'build',
+      'before',
+      'value',
+      'maybe',
+    ])
+  })
+
   it('lists a reassigned variable only once within its function', async () => {
     const symbols = await symbolsFor(
       [
