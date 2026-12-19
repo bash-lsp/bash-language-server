@@ -109,8 +109,37 @@ export function getAllDeclarationsInTree({
 
 // Cache scope information for this outline request only.
 function createOutlineLocalFilter() {
-  const localsByFunction = new Map<number, Map<string, number>>()
+  const localsByBody = new Map<number, Map<string, number>>()
   const localCommands = new Map<number, boolean>()
+  const conditionsByIf = new Map<number, Map<string, number>>()
+
+  function localsFor(body: SyntaxNode) {
+    let locals = localsByBody.get(body.id)
+    if (!locals) {
+      locals = getUnconditionalLocals(body)
+      localsByBody.set(body.id, locals)
+    }
+    return locals
+  }
+
+  function conditionLocals(body: SyntaxNode) {
+    let locals = conditionsByIf.get(body.id)
+    if (!locals) {
+      locals = new Map<string, number>()
+      const alternatives = body.namedChildren.filter((n) => n.type === 'elif_clause')
+      for (const clause of [body, ...alternatives]) {
+        // Both the condition and the then arm are direct children. Only
+        // the condition must have run to reach a subsequent alternative.
+        const then = clause.children.find((child) => child.type === 'then')
+        if (!then) continue
+        for (const [name, end] of localsFor(clause)) {
+          if (end <= then.startIndex && !locals.has(name)) locals.set(name, end)
+        }
+      }
+      conditionsByIf.set(body.id, locals)
+    }
+    return locals
+  }
 
   return (scope: SyntaxNode, node: SyntaxNode, name: string): boolean => {
     if (scope.type !== 'function_definition') return false
@@ -127,18 +156,28 @@ function createOutlineLocalFilter() {
       return localCommands.get(command.id) === true
     }
 
-    // Only an unconditional earlier declaration proves a later write is local.
-    let locals = localsByFunction.get(scope.id)
-    if (!locals) {
-      const body = scope.childForFieldName('body')
-      if (!body) return false
-      locals = getUnconditionalLocals(body)
-      localsByFunction.set(scope.id, locals)
-    }
+    let body = scope.childForFieldName('body')
+    if (!body) return false
+
     const target = node.childForFieldName('name')
     if (target?.type === 'subscript')
       name = target.childForFieldName('name')?.text ?? name
-    const availableFrom = locals.get(name)
+
+    if (body.type === 'if_statement') {
+      const bodyId = body.id
+      const branch = TreeSitterUtil.findParent(
+        node,
+        (parent) =>
+          (parent.type === 'elif_clause' || parent.type === 'else_clause') &&
+          parent.parent?.id === bodyId,
+      )
+      if (branch) {
+        const declared = conditionLocals(body).get(name)
+        if (declared !== undefined && declared <= node.startIndex) return true
+        body = branch
+      }
+    }
+    const availableFrom = localsFor(body).get(name)
     return availableFrom !== undefined && availableFrom <= node.startIndex
   }
 }

@@ -19,6 +19,59 @@ async function symbolsFor(source: string, includeLocalVariables?: boolean) {
 }
 
 describe('document symbols', () => {
+  it.each(['else', 'elif test "$other"; then'])(
+    'keeps the possible global in %s when the function body is an if',
+    async (branch) => {
+      const source = [
+        'build() if test "$flag"; then',
+        '  local result=private',
+        '  result=updated',
+        branch,
+        '  result=public',
+        'fi',
+      ].join('\n')
+
+      expect(await symbolsFor(source, false)).toMatchObject([
+        { name: 'build' },
+        { name: 'result', location: { range: { start: { line: 4, character: 2 } } } },
+      ])
+    },
+  )
+
+  it('keeps condition and branch locals hidden in an unbraced function', async () => {
+    const source = [
+      'build() if local shared; test "$flag"; then',
+      '  local result=one',
+      '  result=updated',
+      'else',
+      '  local result=two',
+      '  result=changed',
+      '  shared=updated',
+      'fi',
+    ].join('\n')
+    expect(await symbolsFor(source, false)).toMatchObject([{ name: 'build' }])
+  })
+
+  it.each(['else', 'elif test "$other"; then'])(
+    'carries earlier elif conditions into %s without carrying their then arms',
+    async (branch) => {
+      const source = [
+        'build() if test "$flag"; then',
+        '  local result=first',
+        'elif local result=condition; test "$more"; then',
+        '  local other=private',
+        branch,
+        '  result=updated',
+        '  other=public',
+        'fi',
+      ].join('\n')
+      expect(await symbolsFor(source, false)).toMatchObject([
+        { name: 'build' },
+        { name: 'other', location: { range: { start: { line: 6, character: 2 } } } },
+      ])
+    },
+  )
+
   it('hides only known locals, including subsequent writes', async () => {
     const symbols = await symbolsFor(
       [
