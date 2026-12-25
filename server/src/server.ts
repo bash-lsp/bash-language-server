@@ -151,7 +151,6 @@ export default class BashServer {
     const canDynamicallyRegisterConfigurationChangeNotification =
       !!this.clientCapabilities?.workspace?.didChangeConfiguration?.dynamicRegistration
 
-    let currentDocument: TextDocument | null = null
     let initialized = false // Whether the client finished initializing
 
     this.documents.listen(this.connection)
@@ -159,7 +158,6 @@ export default class BashServer {
     this.documents.onDidChangeContent(({ document }) => {
       // The content of a text document has changed. This event is emitted
       // when the text document first opened or when its content has changed.
-      currentDocument = document
       if (initialized) {
         void this.analyzeAndLintDocument(document)
       }
@@ -167,9 +165,6 @@ export default class BashServer {
 
     this.documents.onDidClose((event) => {
       this.linter?.cancel(event.document.uri)
-      if (currentDocument?.uri === event.document.uri) {
-        currentDocument = null
-      }
       void connection.sendDiagnostics({ uri: event.document.uri, diagnostics: [] })
       delete this.uriToCodeActions[event.document.uri]
     })
@@ -244,10 +239,10 @@ export default class BashServer {
       }
 
       initialized = true
-      if (currentDocument) {
-        // If we already have a document, analyze it now that we're initialized
-        // and the linter is ready.
-        void this.analyzeAndLintDocument(currentDocument)
+      // Documents opened while the configuration was loading are analyzed now that
+      // we're initialized and the linter is ready.
+      for (const document of this.documents.all()) {
+        void this.analyzeAndLintDocument(document)
       }
 
       // NOTE: we do not block the server initialization on this background analysis.
