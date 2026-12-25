@@ -133,6 +133,43 @@ describe('server', () => {
     expect(connection.onRenameRequest).toHaveBeenCalledTimes(1)
   })
 
+  it('analyzes every document opened while the configuration is loading', async () => {
+    const connection = getMockConnection()
+    let loadConfiguration: (configuration: unknown) => void = () => undefined
+    const getConfiguration = connection.workspace.getConfiguration as any
+    getConfiguration.mockReturnValue(
+      new Promise((resolve) => {
+        loadConfiguration = resolve
+      }),
+    )
+    const server = await LspServer.initialize(connection, {
+      rootUri: null,
+      processId: 42,
+      capabilities: { workspace: { configuration: true } },
+    })
+    const analyze = vi.spyOn(server, 'analyzeAndLintDocument').mockResolvedValue()
+    server.register(connection)
+
+    const initialized = connection.onInitialized.mock.calls[0][0]({})
+    const uris = ['file:///first.sh', 'file:///second.sh', 'file:///third.sh']
+    for (const uri of uris) {
+      await connection.onDidOpenTextDocument.mock.calls[0][0]({
+        textDocument: { uri, languageId: 'shellscript', version: 1, text: 'echo $x' },
+      })
+    }
+    await connection.onDidCloseTextDocument.mock.calls[0][0]({
+      textDocument: { uri: 'file:///second.sh' },
+    })
+    expect(analyze).not.toHaveBeenCalled()
+
+    loadConfiguration({})
+    await initialized
+    expect(analyze.mock.calls.map(([document]) => document.uri)).toEqual([
+      'file:///first.sh',
+      'file:///third.sh',
+    ])
+  })
+
   it('allows for defining workspace configuration', async () => {
     const { connection } = await initializeServer({
       capabilities: {
