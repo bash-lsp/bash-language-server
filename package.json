@@ -22,7 +22,7 @@
   "devDependencies": {
     "@types/node": "22.20.8",
     "@vitest/coverage-v8": "5.1.2",
-    "cross-spawn": "7.1.2",
+    "cross-spawn": "8.0.0",
     "oxlint": "1.99.0",
     "oxlint-tsgolint": "7.1.2000",
     "prettier": "2.8.8",
