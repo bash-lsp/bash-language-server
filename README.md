@@ -192,6 +192,13 @@ Using the built-in `eglot` lsp mode:
   (bash-ts-mode . eglot-ensure))
 ```
 
+## Document outline
+
+Set `showLocalVariablesInOutline` to `false` to hide function-local variables
+in the outline. The default is `true`. Assignments that might be global, such
+as writes after a conditional local declaration, stay visible. Completion and
+navigation still include local variables.
+
 ## Background analysis limits
 
 Background discovery stops after `backgroundAnalysisMaxFiles` matches (default 500),

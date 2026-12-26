@@ -682,7 +682,10 @@ export default class BashServer {
     // which is a hierarchy of symbols.
     // https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#textDocument_documentSymbol
     logger.debug(`onDocumentSymbol`)
-    return this.analyzer.getDeclarationsForUri({ uri: params.textDocument.uri })
+    return this.analyzer.getDeclarationsForUri({
+      uri: params.textDocument.uri,
+      includeLocalVariables: this.config.showLocalVariablesInOutline,
+    })
   }
 
   private async onHover(

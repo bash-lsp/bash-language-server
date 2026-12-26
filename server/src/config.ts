@@ -76,6 +76,9 @@ export const ConfigSchema = z.object({
   // If true, then all symbols from the workspace are included.
   includeAllWorkspaceSymbols: z.boolean().default(false),
 
+  // Show function-local variables in the document outline.
+  showLocalVariablesInOutline: z.boolean().default(true),
+
   // Controls whether ShellCheck is invoked with --external-sources. When enabled (default),
   // ShellCheck follows source directives to lint referenced files. On projects with many
   // cross-sourcing scripts this can cause unbounded memory growth. Set to false to disable.

@@ -35,6 +35,7 @@ describe('ConfigSchema', () => {
           "simplifyCode": false,
           "spaceRedirects": false,
         },
+        "showLocalVariablesInOutline": true,
       }
     `)
   })
@@ -45,6 +46,7 @@ describe('ConfigSchema', () => {
         explainshellEndpoint: 'localhost:8080',
         globPattern: '**/*@(.sh)',
         includeAllWorkspaceSymbols: true,
+        showLocalVariablesInOutline: false,
         shellcheckArguments: ' -e SC2001  -e SC2002 ',
         shellcheckPath: '',
         shfmt: {
@@ -91,6 +93,7 @@ describe('ConfigSchema', () => {
           "simplifyCode": true,
           "spaceRedirects": true,
         },
+        "showLocalVariablesInOutline": false,
       }
     `)
   })
@@ -158,6 +161,7 @@ describe('getConfigFromEnvironmentVariables', () => {
           "simplifyCode": false,
           "spaceRedirects": false,
         },
+        "showLocalVariablesInOutline": true,
       }
     `)
   })
@@ -195,6 +199,7 @@ describe('getConfigFromEnvironmentVariables', () => {
           "simplifyCode": false,
           "spaceRedirects": false,
         },
+        "showLocalVariablesInOutline": true,
       }
     `)
   })
@@ -241,6 +246,7 @@ describe('getConfigFromEnvironmentVariables', () => {
           "simplifyCode": false,
           "spaceRedirects": false,
         },
+        "showLocalVariablesInOutline": true,
       }
     `)
   })

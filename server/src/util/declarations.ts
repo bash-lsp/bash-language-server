@@ -71,17 +71,20 @@ export function getGlobalDeclarations({
 
 /**
  * Returns all declarations (functions or variables) from a given tree.
- * This includes local variables.
+ * Includes local variables unless the outline requests otherwise.
  */
 export function getAllDeclarationsInTree({
   tree,
   uri,
+  includeLocalVariables = true,
 }: {
   tree: Tree
   uri: string
+  includeLocalVariables?: boolean
 }): LSP.SymbolInformation[] {
   const symbols: LSP.SymbolInformation[] = []
   const variablesByScope = new Map<number, Set<string>>()
+  const isLocal = includeLocalVariables ? undefined : createOutlineLocalFilter()
 
   TreeSitterUtil.forEach(tree.rootNode, (node) => {
     const symbol = getDeclarationSymbolFromNode({ node, uri })
@@ -89,6 +92,7 @@ export function getAllDeclarationsInTree({
       if (symbol.kind === LSP.SymbolKind.Variable) {
         const scope =
           TreeSitterUtil.findParentOfType(node, 'function_definition') || tree.rootNode
+        if (isLocal?.(scope, node, symbol.name)) return
         const variables = variablesByScope.get(scope.id) || new Set<string>()
         if (variables.has(symbol.name)) {
           return
@@ -101,6 +105,81 @@ export function getAllDeclarationsInTree({
   })
 
   return symbols
+}
+
+// Cache scope information for this outline request only.
+function createOutlineLocalFilter() {
+  const localsByBody = new Map<number, Map<string, number>>()
+  const localCommands = new Map<number, boolean>()
+  const conditionsByIf = new Map<number, Map<string, number>>()
+
+  function localsFor(body: SyntaxNode) {
+    let locals = localsByBody.get(body.id)
+    if (!locals) {
+      locals = getUnconditionalLocals(body)
+      localsByBody.set(body.id, locals)
+    }
+    return locals
+  }
+
+  function conditionLocals(body: SyntaxNode) {
+    let locals = conditionsByIf.get(body.id)
+    if (!locals) {
+      locals = new Map<string, number>()
+      const alternatives = body.namedChildren.filter((n) => n.type === 'elif_clause')
+      for (const clause of [body, ...alternatives]) {
+        // Both the condition and the then arm are direct children. Only
+        // the condition must have run to reach a subsequent alternative.
+        const then = clause.children.find((child) => child.type === 'then')
+        if (!then) continue
+        for (const [name, end] of localsFor(clause)) {
+          if (end <= then.startIndex && !locals.has(name)) locals.set(name, end)
+        }
+      }
+      conditionsByIf.set(body.id, locals)
+    }
+    return locals
+  }
+
+  return (scope: SyntaxNode, node: SyntaxNode, name: string): boolean => {
+    if (scope.type !== 'function_definition') return false
+
+    const command = node.parent
+    if (
+      command?.type === 'declaration_command' &&
+      !['export', 'readonly'].includes(command.firstChild?.text ?? '')
+    ) {
+      // Explicit declarations decide their own scope, including declare -g.
+      if (!localCommands.has(command.id)) {
+        localCommands.set(command.id, getLocalVariableDeclarations(command).length > 0)
+      }
+      return localCommands.get(command.id) === true
+    }
+
+    let body = scope.childForFieldName('body')
+    if (!body) return false
+
+    const target = node.childForFieldName('name')
+    if (target?.type === 'subscript')
+      name = target.childForFieldName('name')?.text ?? name
+
+    if (body.type === 'if_statement') {
+      const bodyId = body.id
+      const branch = TreeSitterUtil.findParent(
+        node,
+        (parent) =>
+          (parent.type === 'elif_clause' || parent.type === 'else_clause') &&
+          parent.parent?.id === bodyId,
+      )
+      if (branch) {
+        const declared = conditionLocals(body).get(name)
+        if (declared !== undefined && declared <= node.startIndex) return true
+        body = branch
+      }
+    }
+    const availableFrom = localsFor(body).get(name)
+    return availableFrom !== undefined && availableFrom <= node.startIndex
+  }
 }
 
 /**
