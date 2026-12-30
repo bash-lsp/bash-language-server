@@ -590,11 +590,16 @@ export default class Analyzer {
       kind === LSP.SymbolKind.Variable
         ? ['variable_name', 'word', 'string', 'raw_string']
         : ['function_definition', 'command_name']
-    const startPosition = start
-      ? { row: start.line, column: start.character }
-      : baseNode.startPosition
+    // A local declaration only applies to what follows it. A global symbol can
+    // also be used further up in the file.
+    const startPosition =
+      start && scope
+        ? { row: start.line, column: start.character }
+        : baseNode.startPosition
 
-    const ignoredRanges: LSP.Range[] = []
+    const ignoredScopes: SyntaxNode[] = []
+    const isInIgnoredScope = (n: SyntaxNode) =>
+      ignoredScopes.some((s) => s.startIndex <= n.startIndex && n.endIndex <= s.endIndex)
     const filterVariables = (n: SyntaxNode) => {
       const input = getInputVariableDeclaration(n)
       if ((input?.name ?? n.text) !== word || (n.type !== 'variable_name' && !input)) {
@@ -627,9 +632,7 @@ export default class Analyzer {
         return true
       }
 
-      const includeDeclaration = !ignoredRanges.some(
-        (r) => n.startPosition.row > r.start.line && n.endPosition.row < r.end.line,
-      )
+      const includeDeclaration = !isInIgnoredScope(n)
 
       const declarationCommand = TreeSitterUtil.findParentOfType(n, 'declaration_command')
       const isLocal =
@@ -643,7 +646,7 @@ export default class Analyzer {
         (parent.type === 'subshell' && !!input)
       if (isLocal) {
         if (includeDeclaration) {
-          ignoredRanges.push(TreeSitterUtil.range(parent))
+          ignoredScopes.push(parent)
         }
 
         return false
@@ -651,9 +654,21 @@ export default class Analyzer {
 
       return includeDeclaration
     }
+    const isAboveDeclaration = (n: SyntaxNode) =>
+      !!start &&
+      (n.endPosition.row < start.line ||
+        (n.endPosition.row === start.line && n.endPosition.column <= start.character))
     const filterFunctions = (n: SyntaxNode) => {
       const text = n.type === 'function_definition' ? n.firstNamedChild?.text : n.text
       if (text !== word) {
+        return false
+      }
+
+      // A function that is complete above the definition can still call it, since
+      // its body runs later. Other calls above run before the function exists, so
+      // they refer to something else, e.g. an external command.
+      const caller = TreeSitterUtil.findParentOfType(n, 'function_definition')
+      if (isAboveDeclaration(n) && !(caller && isAboveDeclaration(caller))) {
         return false
       }
 
@@ -663,13 +678,11 @@ export default class Analyzer {
         return true
       }
 
-      const includeDeclaration = !ignoredRanges.some(
-        (r) => n.startPosition.row > r.start.line && n.endPosition.row < r.end.line,
-      )
+      const includeDeclaration = !isInIgnoredScope(n)
 
       if (n.type === 'function_definition') {
         if (includeDeclaration) {
-          ignoredRanges.push(TreeSitterUtil.range(parentScope))
+          ignoredScopes.push(parentScope)
         }
 
         return false

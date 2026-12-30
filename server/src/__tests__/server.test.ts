@@ -1886,6 +1886,62 @@ describe('server', () => {
       )
     })
 
+    it.each([
+      [
+        'a function called by a function above it',
+        'main() {\n  greet\n}\ngreet() {\n  echo hi\n}\nmain',
+        'greet() {',
+        'main() {\n  renamed\n}\nrenamed() {\n  echo hi\n}\nmain',
+      ],
+      [
+        'a variable used by a function above it',
+        'log() {\n  echo "$prefix $1"\n}\nprefix=app\nlog "$prefix"',
+        'prefix=app',
+        'log() {\n  echo "$renamed $1"\n}\nrenamed=app\nlog "$renamed"',
+      ],
+      [
+        'a variable checked before it is set',
+        '[ -n "$loaded" ] && return\nloaded=1',
+        'loaded=1',
+        '[ -n "$renamed" ] && return\nrenamed=1',
+      ],
+      [
+        'a function that shares its name with a command used above it',
+        'ls\nsetup() {\n  ls\n  ls() { command ls -l; }\n  ls\n}\nsetup',
+        'ls() {',
+        'ls\nsetup() {\n  ls\n  renamed() { command ls -l; }\n  renamed\n}\nsetup',
+      ],
+      [
+        'a variable that a subshell above it sets for itself',
+        'main() {\n  (name=inner; echo "$name")\n  echo "$name"\n}\nname=outer',
+        'name=outer',
+        'main() {\n  (name=inner; echo "$name")\n  echo "$renamed"\n}\nrenamed=outer',
+      ],
+      [
+        'a local variable that hides a global one used above it',
+        'show() {\n  echo "$name"\n  local name=inner\n  echo "$name"\n}\nname=outer',
+        'name=inner',
+        'show() {\n  echo "$name"\n  local renamed=inner\n  echo "$renamed"\n}\nname=outer',
+      ],
+    ])('renames %s', async (_, source, declaration, expected) => {
+      const { connection, server } = await initializeServer({
+        initializationOptions: { backgroundAnalysisMaxFiles: 0, shellcheckPath: '' },
+      })
+      const uri = 'file:///rename-above.sh'
+      const document = TextDocument.create(uri, 'shellscript', 1, source)
+      await server.analyzeAndLintDocument(document)
+      const edit = (await connection.onRenameRequest.mock.calls[0][0](
+        {
+          textDocument: { uri },
+          position: document.positionAt(source.indexOf(declaration)),
+          newName: 'renamed',
+        },
+        {} as any,
+        {} as any,
+      )) as LSP.WorkspaceEdit
+      expect(TextDocument.applyEdits(document, edit.changes![uri])).toBe(expected)
+    })
+
     async function getRenameRequestResult(
       line: LSP.uinteger,
       character: LSP.uinteger,
